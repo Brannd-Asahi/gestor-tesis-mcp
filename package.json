@@ -1,0 +1,27 @@
+{
+  "name": "gestor-tesis-mcp",
+  "version": "1.0.0",
+  "description": "Gestor de tesis y referencias bibliográficas con un servidor MCP (caso 6)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node src/web/server.js",
+    "mcp": "node src/mcp/server.js",
+    "mcp:http": "node src/mcp/http-server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "verificar": "node src/verificar.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@google/genai": "^3.6.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
+    "pdf-parse": "^2.4.5",
+    "zod": "^4.6.7"
+  }
+}

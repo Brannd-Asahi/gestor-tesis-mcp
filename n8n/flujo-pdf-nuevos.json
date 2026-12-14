@@ -1,0 +1,232 @@
+{
+  "name": "Gestor de tesis - aviso de PDF nuevos (carpeta vigilada)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Gestor de tesis · aviso de PDF nuevos\n\n**Qué hace:** cada 5 minutos llama por HTTP a la herramienta `procesar_pdfs_nuevos` del servidor MCP. El servidor registra los PDF nuevos de la carpeta vigilada (`data/biblioteca`), completa sus metadatos desde el DOI y crea un borrador de ficha. Si hay novedades, este flujo avisa.\n\n**Antes de activarlo:**\n1. Crea la credencial *Header Auth* del nodo «Llamar al servidor MCP»: nombre `Authorization`, valor `Bearer ` + el contenido de `data/mcp-token.txt`.\n2. Activa UNO de los dos nodos de aviso (Telegram o correo) y configura su credencial y destinatario.\n3. Con `npm start` (o `npm run mcp:http`) corriendo, pulsa «Execute workflow» para probarlo.\n\nNadie toca la base de datos ni los PDF: todo pasa por el servidor MCP.",
+        "height": 330,
+        "width": 520,
+        "color": 4
+      },
+      "id": "nota",
+      "name": "Instrucciones",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -260,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "trigger",
+      "name": "Cada 5 minutos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3334/mcp",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json, text/event-stream"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"procesar_pdfs_nuevos\",\"arguments\":{\"maximo\":10}}}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "http",
+      "name": "Llamar al servidor MCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Token servidor MCP gestor-tesis"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// La respuesta de MCP trae el resultado de la herramienta como texto JSON en result.content[0].text\nconst cuerpo = $input.first().json;\nif (cuerpo.error) throw new Error('Error del servidor MCP: ' + (cuerpo.error.message || JSON.stringify(cuerpo.error)));\nconst texto = cuerpo?.result?.content?.[0]?.text;\nif (!texto) throw new Error('Respuesta inesperada del servidor MCP: ' + JSON.stringify(cuerpo).slice(0, 300));\nif (cuerpo.result.isError) throw new Error(texto);\nreturn [{ json: JSON.parse(texto) }];"
+      },
+      "id": "parse",
+      "name": "Leer resultado de la herramienta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.hay_novedades }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if",
+      "name": "¿Hay novedades?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "TU_CHAT_ID",
+        "text": "={{ $json.mensaje }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "tg",
+      "name": "Avisar por Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1300,
+        100
+      ],
+      "disabled": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Bot de Telegram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "tu-correo@ejemplo.com",
+        "toEmail": "tu-correo@ejemplo.com",
+        "subject": "=Gestor de tesis: {{ $json.nuevos }} documento(s) nuevo(s)",
+        "emailFormat": "text",
+        "text": "={{ $json.mensaje }}",
+        "options": {}
+      },
+      "id": "mail",
+      "name": "Avisar por correo",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1300,
+        300
+      ],
+      "disabled": true,
+      "credentials": {
+        "smtp": {
+          "id": "",
+          "name": "Correo SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada 5 minutos": {
+      "main": [
+        [
+          {
+            "node": "Llamar al servidor MCP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Llamar al servidor MCP": {
+      "main": [
+        [
+          {
+            "node": "Leer resultado de la herramienta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer resultado de la herramienta": {
+      "main": [
+        [
+          {
+            "node": "¿Hay novedades?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay novedades?": {
+      "main": [
+        [
+          {
+            "node": "Avisar por Telegram",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Avisar por correo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": []
+}
